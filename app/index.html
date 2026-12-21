@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Видео с ПК</title>
+<style>
+  html,body{margin:0;background:#000;color:#fff;font:24px sans-serif;height:100%;overflow:hidden}
+  #setup{padding:40px;max-width:900px}
+  #setup h1{font-size:28px;color:#4fc3f7;margin:0 0 16px}
+  #setup p{color:#bbb}
+  #addr{font-size:26px;background:#111;color:#4fc3f7;border:2px solid #4fc3f7;border-radius:8px;padding:10px;width:420px}
+  #list{padding:30px;max-width:900px;display:none}
+  #list h1{font-size:26px;margin:0 0 20px;color:#4fc3f7}
+  .item{padding:14px 18px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item.sel{background:#4fc3f7;color:#000}
+  video{position:absolute;inset:0;width:100%;height:100%;background:#000;display:none}
+  #err{color:#f66;margin-top:16px}
+</style>
+</head>
+<body>
+<div id="setup">
+  <h1>Видео с ПК</h1>
+  <p>Введите адрес сервера на компьютере (IP:порт):</p>
+  <input id="addr" placeholder="192.168.0.124:8088">
+  <p id="err"></p>
+  <p style="color:#888">На ПК запустите: node server.js "C:/путь/к/видео" 8088</p>
+</div>
+<div id="list"><h1>Видео с ПК</h1><div id="items"></div></div>
+<video id="player"></video>
+<script>
+var server = localStorage.getItem('pcVideoServer') || '';
+var items = [], sel = 0;
+var setupBox = document.getElementById('setup');
+var listBar = document.getElementById('list');
+var itemsBox = document.getElementById('items');
+var player = document.getElementById('player');
+var addrInput = document.getElementById('addr');
+var errBox = document.getElementById('err');
+addrInput.value = server;
+
+function base() { return 'http://' + server; }
+
+function loadList() {
+  errBox.textContent = '';
+  fetch(base() + '/list').then(function (r) { return r.json(); }).then(function (data) {
+    if (!data.length) { errBox.textContent = 'В папке нет видеофайлов'; return; }
+    items = data; sel = 0; render();
+    setupBox.style.display = 'none'; listBar.style.display = 'block';
+  }).catch(function () {
+    errBox.textContent = 'Не удалось подключиться. Проверьте, что сервер запущен.';
+  });
+}
+
+function render() {
+  itemsBox.innerHTML = '';
+  items.forEach(function (f, i) {
+    var d = document.createElement('div');
+    d.className = 'item' + (i === sel ? ' sel' : '');
+    d.textContent = f.name;
+    d.onclick = function () { play(i); };
+    itemsBox.appendChild(d);
+  });
+}
+
+function play(i) {
+  sel = i;
+  listBar.style.display = 'none';
+  player.style.display = 'block';
+  player.src = base() + items[i].url;
+  player.play();
+}
+
+function stop() {
+  player.pause(); player.removeAttribute('src'); player.load();
+  player.style.display = 'none';
+  listBar.style.display = 'block';
+}
+
+function toSetup() {
+  listBar.style.display = 'none';
+  setupBox.style.display = 'block';
+  addrInput.focus();
+}
+
+addrInput.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' || e.keyCode === 13) {
+    server = addrInput.value.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    if (server) { localStorage.setItem('pcVideoServer', server); loadList(); }
+  }
+});
+
+document.addEventListener('keydown', function (e) {
+  var code = e.keyCode, key = e.key;
+  if (setupBox.style.display !== 'none') {
+    if ((key === 'Enter' || code === 13) && document.activeElement !== addrInput && server) loadList();
+    return; // ввод в поле обрабатывается его собственным listener'ом
+  }
+  if (player.style.display === 'block') {
+    if (key === 'GoBack' || code === 10009 || key === 'Escape') stop();
+    else if (key === 'MediaPlayPause' || code === 10252) player.paused ? player.play() : player.pause();
+    else if (key === 'MediaStop' || code === 1013) stop();
+    return;
+  }
+  if (key === 'ArrowDown' || code === 40) { sel = Math.min(sel + 1, items.length - 1); render(); }
+  else if (key === 'ArrowUp' || code === 38) { sel = Math.max(sel - 1, 0); render(); }
+  else if (key === 'Enter' || code === 13) play(sel);
+  else if (key === 'GoBack' || code === 10009 || key === 'Escape') toSetup();
+});
+
+if (server) loadList(); else addrInput.focus();
+</script>
+</body>
+</html>
