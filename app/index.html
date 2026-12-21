@@ -116,15 +116,24 @@ function fmt(t) {
   return (h ? h + ':' : '') + mm + ':' + ss;
 }
 
+function dur() {
+  if (isFinite(player.duration) && player.duration > 0) return player.duration;
+  try { if (player.seekable && player.seekable.length) return player.seekable.end(0); } catch (e) {}
+  return 0;
+}
+
 function updateBar() {
-  var pct = player.duration ? (player.currentTime / player.duration) * 100 : 0;
+  var d = dur();
+  var pct = d ? (player.currentTime / d) * 100 : 0;
   document.getElementById('bar').style.width = pct + '%';
   document.getElementById('knob').style.left = pct + '%';
   document.getElementById('tCur').textContent = fmt(player.currentTime);
-  document.getElementById('tDur').textContent = fmt(player.duration);
+  document.getElementById('tDur').textContent = d ? fmt(d) : '—:—';
 }
 
 player.addEventListener('timeupdate', updateBar);
+player.addEventListener('loadedmetadata', updateBar);
+player.addEventListener('durationchange', updateBar);
 player.addEventListener('playing', function () { showStatus('▶', ''); seekHold = false; });
 player.addEventListener('pause', function () { showStatus('Пауза', 'II'); showOsd(true); }); // на паузе OSD висит постоянно
 player.addEventListener('ended', function () { if (sel < items.length - 1) play(sel + 1); else stop(); });
@@ -158,7 +167,7 @@ function seek(dir) {
     var now = Date.now();
     seekStep = (now - lastSeekAt < 1200) ? Math.min(seekStep * 2, 60) : 10;
     lastSeekAt = now;
-    var t = Math.max(0, Math.min(player.currentTime + dir * seekStep, (player.duration || 0) - 0.5));
+    var t = Math.max(0, Math.min(player.currentTime + dir * seekStep, dur() - 0.5));
     player.currentTime = t;
     showStatus((dir > 0 ? '▶▶ +' : '◀◀ ') + seekStep + 'с', '');
     updateBar(); showOsd(true);
