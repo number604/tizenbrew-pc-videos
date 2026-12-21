@@ -82,13 +82,23 @@ function render() {
 }
 
 /* ---- утилиты OSD ---- */
-var osdTimer = null;
-function showOsd() {
+var osdTimer = null, seekHold = false;
+function showOsd(hold) {
   osd.style.display = 'block';
   if (osdTimer) clearTimeout(osdTimer);
-  osdTimer = setTimeout(function () { osd.style.display = 'none'; }, 4000);
+  if (hold) seekHold = true;                     // не прятать OSD пока идёт серия перемоток
+  else osdTimer = setTimeout(function () {
+    osd.style.display = 'none'; seekHold = false;
+  }, 4000);
 }
-function hideOsd() { if (osdTimer) clearTimeout(osdTimer); osd.style.display = 'none'; }
+function hideOsd() { if (osdTimer) clearTimeout(osdTimer); seekHold = false; osd.style.display = 'none'; }
+// прячем OSD только когда кнопки долго не нажимаются
+setInterval(function () {
+  if (seekHold && osd.style.display === 'block' && !player.paused) {
+    var idle = Date.now() - lastKeyAt;
+    if (idle > 1500) { seekHold = false; osd.style.display = 'none'; }
+  }
+}, 500);
 
 var statusTimer = null;
 function showStatus(txt, ico) {
@@ -115,8 +125,8 @@ function updateBar() {
 }
 
 player.addEventListener('timeupdate', updateBar);
-player.addEventListener('playing', function () { showStatus('▶', ''); });
-player.addEventListener('pause', function () { showStatus('Пауза', 'II'); });
+player.addEventListener('playing', function () { showStatus('▶', ''); seekHold = false; });
+player.addEventListener('pause', function () { showStatus('Пауза', 'II'); showOsd(true); }); // на паузе OSD висит постоянно
 player.addEventListener('ended', function () { if (sel < items.length - 1) play(sel + 1); else stop(); });
 player.addEventListener('error', function () {
   showStatus('Не удалось воспроизвести файл (формат не поддерживается ТВ)', '✕');
@@ -141,12 +151,17 @@ function stop() {
   listBar.style.display = 'block';
 }
 
-function seek(delta) {
+// нарастающий шаг перемотки: 10→20→40→60с при быстрых повторных нажатиях
+var lastSeekAt = 0, seekStep = 10;
+function seek(dir) {
   try {
-    var t = Math.max(0, Math.min(player.currentTime + delta, (player.duration || 0) - 0.5));
+    var now = Date.now();
+    seekStep = (now - lastSeekAt < 1200) ? Math.min(seekStep * 2, 60) : 10;
+    lastSeekAt = now;
+    var t = Math.max(0, Math.min(player.currentTime + dir * seekStep, (player.duration || 0) - 0.5));
     player.currentTime = t;
-    showStatus((delta > 0 ? '▶▶ +' : '◀◀ ') + delta + 'с', '');
-    updateBar(); showOsd();
+    showStatus((dir > 0 ? '▶▶ +' : '◀◀ ') + seekStep + 'с', '');
+    updateBar(); showOsd(true);
   } catch (e) {}
 }
 
@@ -163,7 +178,9 @@ addrInput.addEventListener('keydown', function (e) {
   }
 });
 
+var lastKeyAt = Date.now();
 document.addEventListener('keydown', function (e) {
+  lastKeyAt = Date.now();
   var code = e.keyCode, key = e.key;
   if (setupBox.style.display !== 'none') {
     if ((key === 'Enter' || code === 13) && document.activeElement !== addrInput && server) loadList();
