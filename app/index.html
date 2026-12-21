@@ -198,8 +198,8 @@ document.addEventListener('keydown', function (e) {
   if (player.style.display === 'block') {
     if (key === 'GoBack' || code === 10009 || key === 'Escape') { stop(); return; }
     if (key === 'Enter' || code === 13) { player.paused ? player.play() : player.pause(); showOsd(); return; }
-    if (key === 'ArrowRight' || code === 39 || key === 'MediaFastForward' || code === 415 || code === 417) { seek(10); return; }
-    if (key === 'ArrowLeft' || code === 37 || key === 'MediaRewind' || code === 412 || code === 419) { seek(-10); return; }
+    if (key === 'ArrowRight' || code === 39 || key === 'MediaFastForward' || code === 415 || code === 417) { seek(1); return; }
+    if (key === 'ArrowLeft' || code === 37 || key === 'MediaRewind' || code === 412 || code === 419) { seek(-1); return; }
     if (key === 'ArrowUp' || code === 38) { if (sel > 0) { showStatus('Предыдущее видео', '▲'); play(sel - 1); } return; }
     if (key === 'ArrowDown' || code === 40) { if (sel < items.length - 1) { showStatus('Следующее видео', '▼'); play(sel + 1); } return; }
     if (key === 'MediaPlayPause' || code === 10252) { player.paused ? player.play() : player.pause(); showOsd(); return; }
