@@ -15,6 +15,16 @@
   .item.sel{background:#4fc3f7;color:#000}
   video{position:absolute;inset:0;width:100%;height:100%;background:#000;display:none}
   #err{color:#f66;margin-top:16px}
+  /* ---- OSD плеера ---- */
+  #osd{position:absolute;left:0;right:0;bottom:0;padding:20px 40px 28px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:none;z-index:3}
+  #osd .title{font-size:20px;color:#ddd;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #barwrap{height:8px;background:#333;border-radius:4px;position:relative;cursor:pointer}
+  #bar{height:100%;background:#4fc3f7;border-radius:4px;width:0}
+  #knob{position:absolute;top:-6px;width:20px;height:20px;background:#4fc3f7;border-radius:50%;margin-left:-10px;left:0}
+  #times{display:flex;justify-content:space-between;font-size:18px;color:#aaa;margin-top:8px}
+  #hint{font-size:16px;color:#666;margin-top:12px}
+  #status{position:absolute;top:40px;left:40px;background:rgba(0,0,0,.7);border-radius:10px;padding:14px 26px;font-size:28px;display:none;z-index:4}
+  #status .ico{font-size:34px;margin-right:10px}
 </style>
 </head>
 <body>
@@ -27,6 +37,13 @@
 </div>
 <div id="list"><h1>Видео с ПК</h1><div id="items"></div></div>
 <video id="player"></video>
+<div id="status"></div>
+<div id="osd">
+  <div class="title" id="osdTitle"></div>
+  <div id="barwrap"><div id="bar"></div><div id="knob"></div></div>
+  <div id="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+  <div id="hint">OK — пауза | ◄► — перемотка ±10с | ▲▼ — след./пред. видео | Back — выход</div>
+</div>
 <script>
 var server = localStorage.getItem('pcVideoServer') || '';
 var items = [], sel = 0;
@@ -36,6 +53,8 @@ var itemsBox = document.getElementById('items');
 var player = document.getElementById('player');
 var addrInput = document.getElementById('addr');
 var errBox = document.getElementById('err');
+var osd = document.getElementById('osd');
+var status = document.getElementById('status');
 addrInput.value = server;
 
 function base() { return 'http://' + server; }
@@ -62,18 +81,73 @@ function render() {
   });
 }
 
+/* ---- утилиты OSD ---- */
+var osdTimer = null;
+function showOsd() {
+  osd.style.display = 'block';
+  if (osdTimer) clearTimeout(osdTimer);
+  osdTimer = setTimeout(function () { osd.style.display = 'none'; }, 4000);
+}
+function hideOsd() { if (osdTimer) clearTimeout(osdTimer); osd.style.display = 'none'; }
+
+var statusTimer = null;
+function showStatus(txt, ico) {
+  status.innerHTML = '<span class="ico">' + (ico || '') + '</span>' + txt;
+  status.style.display = 'block';
+  if (statusTimer) clearTimeout(statusTimer);
+  statusTimer = setTimeout(function () { status.style.display = 'none'; }, 1500);
+}
+
+function fmt(t) {
+  if (!isFinite(t) || t < 0) t = 0;
+  t = Math.floor(t);
+  var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  var mm = (h ? String(m).padStart(2, '0') : m), ss = String(s).padStart(2, '0');
+  return (h ? h + ':' : '') + mm + ':' + ss;
+}
+
+function updateBar() {
+  var pct = player.duration ? (player.currentTime / player.duration) * 100 : 0;
+  document.getElementById('bar').style.width = pct + '%';
+  document.getElementById('knob').style.left = pct + '%';
+  document.getElementById('tCur').textContent = fmt(player.currentTime);
+  document.getElementById('tDur').textContent = fmt(player.duration);
+}
+
+player.addEventListener('timeupdate', updateBar);
+player.addEventListener('playing', function () { showStatus('▶', ''); });
+player.addEventListener('pause', function () { showStatus('Пауза', 'II'); });
+player.addEventListener('ended', function () { if (sel < items.length - 1) play(sel + 1); else stop(); });
+player.addEventListener('error', function () {
+  showStatus('Не удалось воспроизвести файл (формат не поддерживается ТВ)', '✕');
+  setTimeout(stop, 2500);
+});
+
+/* ---- плеер ---- */
 function play(i) {
   sel = i;
   listBar.style.display = 'none';
   player.style.display = 'block';
+  document.getElementById('osdTitle').textContent = items[i].name;
   player.src = base() + items[i].url;
   player.play();
+  showOsd();
 }
 
 function stop() {
+  hideOsd();
   player.pause(); player.removeAttribute('src'); player.load();
   player.style.display = 'none';
   listBar.style.display = 'block';
+}
+
+function seek(delta) {
+  try {
+    var t = Math.max(0, Math.min(player.currentTime + delta, (player.duration || 0) - 0.5));
+    player.currentTime = t;
+    showStatus((delta > 0 ? '▶▶ +' : '◀◀ ') + delta + 'с', '');
+    updateBar(); showOsd();
+  } catch (e) {}
 }
 
 function toSetup() {
@@ -93,12 +167,18 @@ document.addEventListener('keydown', function (e) {
   var code = e.keyCode, key = e.key;
   if (setupBox.style.display !== 'none') {
     if ((key === 'Enter' || code === 13) && document.activeElement !== addrInput && server) loadList();
-    return; // ввод в поле обрабатывается его собственным listener'ом
+    return;
   }
   if (player.style.display === 'block') {
-    if (key === 'GoBack' || code === 10009 || key === 'Escape') stop();
-    else if (key === 'MediaPlayPause' || code === 10252) player.paused ? player.play() : player.pause();
-    else if (key === 'MediaStop' || code === 1013) stop();
+    if (key === 'GoBack' || code === 10009 || key === 'Escape') { stop(); return; }
+    if (key === 'Enter' || code === 13) { player.paused ? player.play() : player.pause(); showOsd(); return; }
+    if (key === 'ArrowRight' || code === 39 || key === 'MediaFastForward' || code === 415 || code === 417) { seek(10); return; }
+    if (key === 'ArrowLeft' || code === 37 || key === 'MediaRewind' || code === 412 || code === 419) { seek(-10); return; }
+    if (key === 'ArrowUp' || code === 38) { if (sel > 0) { showStatus('Предыдущее видео', '▲'); play(sel - 1); } return; }
+    if (key === 'ArrowDown' || code === 40) { if (sel < items.length - 1) { showStatus('Следующее видео', '▼'); play(sel + 1); } return; }
+    if (key === 'MediaPlayPause' || code === 10252) { player.paused ? player.play() : player.pause(); showOsd(); return; }
+    if (key === 'MediaStop' || code === 1013) { stop(); return; }
+    showOsd(); // любая другая клавиша — показать OSD
     return;
   }
   if (key === 'ArrowDown' || code === 40) { sel = Math.min(sel + 1, items.length - 1); render(); }
