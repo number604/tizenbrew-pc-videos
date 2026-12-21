@@ -1,6 +1,6 @@
 {
   "name": "tizenbrew-pc-videos",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "TizenBrew module: просмотр видео с ПК по локальной сети",
   "packageType": "app",
   "appName": "Видео с ПК",
@@ -8,6 +8,5 @@
   "keys": [
     "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind"
   ],
-  "main": "service.js",
   "license": "MIT"
 }
