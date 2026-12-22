@@ -1,6 +1,6 @@
 {
   "name": "tizenbrew-pc-videos",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "TizenBrew module: просмотр видео с ПК по локальной сети",
   "packageType": "app",
   "appName": "Видео с ПК",

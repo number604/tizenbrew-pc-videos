@@ -108,12 +108,12 @@ function showStatus(txt, ico) {
   statusTimer = setTimeout(function () { status.style.display = 'none'; }, 1500);
 }
 
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
 function fmt(t) {
   if (!isFinite(t) || t < 0) t = 0;
   t = Math.floor(t);
   var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  var mm = (h ? String(m).padStart(2, '0') : m), ss = String(s).padStart(2, '0');
-  return (h ? h + ':' : '') + mm + ':' + ss;
+  return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + pad2(s);
 }
 
 function dur() {
@@ -131,13 +131,31 @@ function updateBar() {
   document.getElementById('tDur').textContent = d ? fmt(d) : '—:—';
 }
 
-player.addEventListener('timeupdate', updateBar);
+/* ---- запоминание позиции просмотра ---- */
+function posKey(i) { return 'pos:' + items[i].name + ':' + items[i].size; }
+function savePos(i, t) {
+  try {
+    if (t > 5 && dur() && t < dur() - 15) localStorage.setItem(posKey(i), String(Math.floor(t)));
+    else localStorage.removeItem(posKey(i)); // досмотрели — забыть
+  } catch (e) {}
+}
+var lastSave = 0;
+function maybeSavePos() {
+  var now = Date.now();
+  if (now - lastSave > 5000 && player.style.display === 'block') { lastSave = now; savePos(sel, player.currentTime); }
+}
+function clearPos(i) { try { localStorage.removeItem(posKey(i)); } catch (e) {} }
+
+player.addEventListener('timeupdate', function () { updateBar(); maybeSavePos(); });
+player.addEventListener('pause', function () {
+  if (player.style.display === 'block' && !stopping) savePos(sel, player.currentTime);
+  if (!scrub) { showStatus('Пауза', 'II'); showOsd(true); } // на паузе OSD висит постоянно
+});
 player.addEventListener('loadedmetadata', updateBar);
 player.addEventListener('durationchange', updateBar);
 player.addEventListener('seeked', updateBar);
 player.addEventListener('playing', function () { if (!scrub) { showStatus('▶', ''); seekHold = false; } });
-player.addEventListener('pause', function () { if (!scrub) { showStatus('Пауза', 'II'); showOsd(true); } }); // на паузе OSD висит постоянно
-player.addEventListener('ended', function () { if (sel < items.length - 1) play(sel + 1); else stop(); });
+player.addEventListener('ended', function () { clearPos(sel); if (sel < items.length - 1) play(sel + 1); else stop(); });
 player.addEventListener('error', function () {
   showStatus('Не удалось воспроизвести файл (формат не поддерживается ТВ)', '✕');
   setTimeout(stop, 2500);
@@ -150,14 +168,33 @@ function play(i) {
   player.style.display = 'block';
   document.getElementById('osdTitle').textContent = items[i].name;
   player.src = base() + items[i].url;
+  // авто-продолжение с сохранённой позиции
+  var saved = 0;
+  try { saved = parseInt(localStorage.getItem(posKey(i)) || '0', 10) || 0; } catch (e) {}
+  if (saved > 30) {
+    var resumed = false;
+    var onMeta = function () {
+      if (!resumed && dur() && saved < dur() - 15) {
+        resumed = true;
+        try { player.currentTime = saved; } catch (e) {}
+        showStatus('Продолжение с ' + fmt(saved), '↻');
+      }
+      player.removeEventListener('loadedmetadata', onMeta);
+    };
+    player.addEventListener('loadedmetadata', onMeta);
+  }
   player.play();
   showOsd();
 }
 
+var stopping = false;
 function stop() {
+  stopping = true;
+  savePos(sel, player.currentTime);   // фиксируем позицию перед выходом
   hideOsd();
   player.pause(); player.removeAttribute('src'); player.load();
   player.style.display = 'none';
+  stopping = false;
   listBar.style.display = 'block';
 }
 
